@@ -1,0 +1,7 @@
+{
+  "name": "velvet-preview-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {"playwright-core": "1.55.0"}
+}
