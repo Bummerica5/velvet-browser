@@ -1,0 +1,71 @@
+name: Velvet cloud self-test
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: velvet-cloud-self-test
+  cancel-in-progress: false
+jobs:
+  self-test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install remote browser client
+        run: npm install --no-save --no-package-lock playwright-core@1.55.0
+      - name: Check Velvet in Browserbase
+        env:
+          BROWSERBASE_API_KEY: ${{ secrets.BROWSERBASE_API_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright-core';
+          import { writeFileSync } from 'node:fs';
+          const key = process.env.BROWSERBASE_API_KEY;
+          if (!key) { console.error('Browserbase key is not configured.'); process.exit(1); }
+          const target = 'https://bummerica5.github.io/velvet-browser/';
+          const headers = {'x-bb-api-key': key,'content-type':'application/json'};
+          const response = await fetch('https://api.browserbase.com/v1/sessions', {
+            method:'POST', headers, body:JSON.stringify({timeout:120,keepAlive:false,proxies:false})
+          });
+          if (!response.ok) { console.error('Browserbase refused session: HTTP '+response.status); process.exit(1); }
+          const session = await response.json();
+          let browser;
+          try {
+            browser = await chromium.connectOverCDP(session.connectUrl,{timeout:25000});
+            const context = browser.contexts()[0];
+            await context.route('**/*', route => {
+              const u = new URL(route.request().url());
+              return u.origin === 'https://bummerica5.github.io' && u.pathname.startsWith('/velvet-browser/')
+                ? route.continue() : route.abort();
+            });
+            const page = context.pages()[0] || await context.newPage();
+            await page.setViewportSize({width:1280,height:800});
+            const result = await page.goto(target,{waitUntil:'domcontentloaded',timeout:25000});
+            if (!result?.ok() || page.url() !== target) throw Error('Unexpected test page');
+            await page.getByRole('heading',{name:'Velvet',exact:true}).waitFor({timeout:10000});
+            await page.getByRole('button',{name:'New workspace tab'}).click();
+            if (await page.getByRole('tab').count() !== 2) throw Error('New tab failed');
+            await page.getByRole('button',{name:'Bookmarks 6'}).click();
+            await page.getByRole('heading',{name:'Bookmarks',exact:true}).waitFor();
+            await page.getByRole('button',{name:'Home',exact:true}).click();
+            await page.screenshot({path:'cloud-result.png',timeout:10000});
+            writeFileSync('cloud-result.json', JSON.stringify({status:'passed', testedAt:new Date().toISOString(), target, checks:['Page loaded','New tab works','Bookmarks view works']},null,2)+'\n');
+          } catch {
+            console.error('Velvet self-test failed. Review the workflow status.');
+            process.exitCode=1;
+          } finally {
+            if (browser) await browser.close().catch(()=>{});
+            await fetch('https://api.browserbase.com/v1/sessions/'+encodeURIComponent(session.id),{
+              method:'POST',headers,body:JSON.stringify({status:'REQUEST_RELEASE'}),signal:AbortSignal.timeout(10000)
+            }).catch(()=>{});
+          }
+          JS
+      - name: Publish public self-test evidence
+        run: |
+          git config user.name "Velvet self-test"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cloud-result.json cloud-result.png
+          git diff --cached --quiet || git commit -m "Update Velvet cloud self-test result"
+          git push
