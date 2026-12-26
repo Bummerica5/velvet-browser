@@ -13,22 +13,23 @@ body{min-height:100vh;background:radial-gradient(ellipse at 60% 0%,#302347,#1111
 <div class="controls"><a class="primary" href="https://github.com/Bummerica5/velvet-browser/actions/workflows/cloud-test.yml" target="_blank" rel="noopener noreferrer">Run test on GitHub</a><button class="secondary" id="refresh">Refresh result</button></div>
 </div>
 <div class="labcard"><h2>Latest successful test</h2><div id="status" role="status" aria-live="polite">Checking for a result…</div><p id="date" class="meta"></p><ul id="checks"></ul><img id="preview" class="preview" alt="Screenshot of Velvet captured by the remote Chrome test" hidden></div>
-<p class="meta">Screenshots and check results are public. No passwords, browsing sessions, or personal browsing history are collected by this test.</p>
+<p class="meta"><a href="https://github.com/Bummerica5/velvet-browser/blob/main/cloud-result.json" target="_blank" rel="noopener noreferrer">View report in GitHub</a> · <a href="https://github.com/Bummerica5/velvet-browser/blob/main/cloud-result.png" target="_blank" rel="noopener noreferrer">View screenshot in GitHub</a></p><p class="meta">Screenshots and check results are public. No passwords, browsing sessions, or personal browsing history are collected by this test.</p>
 </main>
 <script>
-const base='https://raw.githubusercontent.com/Bummerica5/velvet-browser/main/';
+const base='./';
 const status=document.getElementById('status'),date=document.getElementById('date'),checks=document.getElementById('checks'),preview=document.getElementById('preview');
 async function load(){
  status.textContent='Checking for a result…';date.textContent='';checks.replaceChildren();preview.hidden=true;
  try{
-  const r=await fetch(base+'cloud-result.json?refresh='+Date.now(),{cache:'no-store'});
+  const r=await fetch(base+'cloud-result.json',{cache:'no-store'});
   if(!r.ok)throw Error('No result yet');
   const data=await r.json();
   if(data.status!=='passed'||data.target!=='https://bummerica5.github.io/velvet-browser/'||!Array.isArray(data.checks))throw Error('Invalid result');
   status.textContent='Passed';date.textContent='Captured '+new Date(data.testedAt).toLocaleString();
   for(const check of data.checks){const li=document.createElement('li');li.textContent=check;checks.append(li);}
-  preview.src=base+'cloud-result.png?run='+encodeURIComponent(data.testedAt);preview.hidden=false;
+  preview.src=base+'cloud-result.png';preview.hidden=false;
  }catch{status.textContent='No successful test result available yet. Run a test on GitHub, then refresh.';}
 }
 document.getElementById('refresh').onclick=load;load();
 </script></body></html>
+
